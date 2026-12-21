@@ -78,6 +78,28 @@ vs Dijkstra's 162.3; Greedy expands fewest (63.8) but is suboptimal on 6/10
 
 - Live link: https://pathfinding-visualizer-pi-sage.vercel.app/
 
+### 6. Sorting Algorithm Benchmark
+
+[`sorting-benchmark/`](sorting-benchmark/)
+
+Quicksort (median-of-three pivot, Lomuto partition), mergesort, heapsort,
+insertion sort, and timsort-lite (run detection + insertion extension +
+pairwise merge — a labelled simplification of Timsort, not CPython's full
+version) implemented from scratch in the browser, each instrumented with
+exact comparison/swap/write counters. Bar visualizer with step replay,
+benchmark across five seeded distributions (random, sorted, reverse,
+nearly-sorted, many-duplicates) at n=100..5000 with median timing labelled
+indicative, and a complexity-verification panel checking empirical
+doubling ratios against theory. Measured at n=1000, seed 42: insertion and
+timsort-lite need exactly 999 comparisons on sorted input (timsort-lite also
+999 on reverse), mergesort fewest on random (8,724), quicksort degrades to
+56,018 on many-duplicates (Lomuto equal keys) and costs more on
+nearly-sorted (17,421) than random (10,436); all 25 growth ratios match
+theory within ±15% at base 1000, with small-base deviations flagged
+honestly.
+
+- Live link: https://sorting-benchmark.vercel.app/
+
 ## Running locally
 
 Serve the folder with any static file server, for example:

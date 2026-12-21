@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sorting Algorithm Benchmark — Adventurer</title>
+<meta name="description" content="Quicksort (median-of-three), mergesort, heapsort, insertion sort and a simplified Timsort implemented from scratch in vanilla JS, instrumented with exact comparison/swap/write counters: bar visualizer, in-browser benchmark across five input distributions, and an empirical complexity-verification panel that checks doubling ratios against theory — no libraries, no network.">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="site">
+  <div class="header-inner">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true"></div>
+      <div>
+        <div class="brand-name">Adventurer</div>
+        <div class="brand-headline">AI &amp; Software Engineer | LLMs, DSA &amp; Machine Learning | Open to Remote Roles &amp; Relocation Abroad</div>
+      </div>
+    </div>
+    <nav class="site-links" aria-label="Profiles">
+      <a href="../">AI + DSA Projects</a>
+      <a href="https://github.com/Adventureronline" rel="noopener">GitHub</a>
+      <a href="https://www.linkedin.com/in/adventurer-b86841457/" rel="noopener">LinkedIn</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <p class="eyebrow">AI + DSA Projects · Project 6</p>
+    <h1>Sorting Algorithm <span class="accent">Benchmark</span></h1>
+    <p class="lede">
+      Five comparison sorts — <strong>quicksort</strong> (median-of-three pivot),
+      <strong>mergesort</strong>, <strong>heapsort</strong>,
+      <strong>insertion sort</strong>, and <strong>timsort-lite</strong>, a
+      labelled simplification of Timsort — implemented <strong>from
+      scratch</strong> in vanilla JavaScript and instrumented with
+      <strong>exact counters</strong>: every comparison, swap and array write
+      is counted. Watch them sort, benchmark them across five input
+      distributions, then check the part most visualizers skip: does the
+      measured growth when <em>n</em> doubles actually match the complexity
+      theory — including the exceptions?
+    </p>
+    <p class="honest-note">
+      <strong>Honest scope:</strong> the <strong>counters are exact</strong> and
+      reproducible anywhere (same seed, same numbers, browser or Node);
+      <strong>wall-clock milliseconds are not</strong> — they are
+      machine-dependent, JIT- and GC-noisy, so timing is reported as the
+      median of repeated runs and labelled indicative. Timsort here is
+      <strong>timsort-lite</strong>: natural run detection, insertion-sort
+      extension of short runs, pairwise merging — <strong>not</strong>
+      CPython's full Timsort (no galloping, no run-stack invariants, no binary
+      insertion). The animation <strong>replays recorded steps</strong> from an
+      instant sort; it is not a slow-motion live sort. At the headline
+      configuration (n=1000, seed 42): mergesort needs the fewest comparisons
+      on random input (<strong>8,724</strong>), insertion and timsort-lite need
+      exactly <strong>999</strong> on sorted input, and quicksort
+      <strong>degrades to 56,018</strong> on many-duplicates — 5.4× its random
+      cost. All of that is measured below, live.
+    </p>
+  </section>
+
+  <section class="panel" aria-labelledby="viz-h">
+    <h2 id="viz-h">Visualizer</h2>
+    <p>
+      Pick an algorithm and an input distribution. The sort runs instantly in
+      <code>core.js</code> recording every comparison, swap and write; the
+      canvas replays those steps. Counters below are live — they count the
+      steps replayed so far and land exactly on the totals the benchmark
+      reports. Distributions share one multiset (the values 1..n) except
+      many-duplicates (10 distinct heights), so order is the only variable.
+      Nearly-sorted means ~5% of positions displaced by random swaps —
+      globally, not locally; that definition has consequences the complexity
+      panel measures.
+    </p>
+
+    <div class="toolbar">
+      <div class="tool-group">
+        <label class="tool-label" for="algorithm-select">Algorithm</label>
+        <select id="algorithm-select">
+          <option value="quicksort" selected>Quicksort (median-of-three, Lomuto)</option>
+          <option value="mergesort">Mergesort (top-down, stable)</option>
+          <option value="heapsort">Heapsort (binary max-heap)</option>
+          <option value="insertion">Insertion Sort</option>
+          <option value="timsort">Timsort-lite (simplified Timsort)</option>
+        </select>
+      </div>
+      <div class="tool-group">
+        <label class="tool-label" for="distribution-select">Distribution</label>
+        <select id="distribution-select">
+          <option value="random" selected>Random permutation of 1..n</option>
+          <option value="sorted">Sorted ascending</option>
+          <option value="reverse">Reverse-sorted descending</option>
+          <option value="nearly">Nearly-sorted (~5% displaced)</option>
+          <option value="duplicates">Many duplicates (10 distinct values)</option>
+        </select>
+      </div>
+      <div class="tool-group">
+        <label class="tool-label" for="seed-input">Seed</label>
+        <input type="number" id="seed-input" value="42" step="1">
+      </div>
+    </div>
+    <div class="toolbar">
+      <div class="tool-group size-group">
+        <label class="tool-label" for="size-slider">Bars (n)</label>
+        <input type="range" id="size-slider" min="10" max="120" step="1" value="60">
+        <span id="size-value" class="speed-value">60</span>
+      </div>
+      <div class="tool-group speed-group">
+        <label class="tool-label" for="speed-slider">Speed</label>
+        <input type="range" id="speed-slider" min="1" max="8" step="1" value="4">
+        <span id="speed-value" class="speed-value">4</span>
+      </div>
+    </div>
+
+    <canvas id="viz-canvas" class="viz" width="920" height="340"
+      role="img" aria-label="Bar chart animation of the selected sorting algorithm"></canvas>
+    <ul class="legend" aria-label="Bar legend">
+      <li><span class="swatch sw-bar"></span> Element</li>
+      <li><span class="swatch sw-compare"></span> Comparing</li>
+      <li><span class="swatch sw-swap"></span> Swapping / writing</li>
+      <li><span class="swatch sw-sorted"></span> Sorted (finished)</li>
+    </ul>
+
+    <div class="toolbar">
+      <div class="button-row">
+        <button type="button" id="play-btn">▶ Play</button>
+        <button type="button" id="pause-btn" disabled>Pause</button>
+        <button type="button" id="step-btn">Step</button>
+        <button type="button" id="instant-btn">Instant</button>
+        <button type="button" id="reset-btn">Reset</button>
+        <button type="button" id="shuffle-btn">New seed</button>
+      </div>
+    </div>
+    <p id="viz-status" class="status" role="status" aria-live="polite"></p>
+    <dl class="stats" id="viz-stats" aria-label="Live counters"></dl>
+  </section>
+
+  <section class="panel" aria-labelledby="benchmark-h">
+    <h2 id="benchmark-h">Benchmark: all five × all distributions</h2>
+    <p>
+      Runs every algorithm on every distribution at each selected size, in
+      your browser, seed 42 unless changed above. <strong>Comparisons, swaps
+      and writes are exact</strong> (identical on every machine and every
+      repeat — the code verifies that and would throw rather than average
+      over a discrepancy). <strong>Median ms is indicative only</strong>:
+      JIT warmup, garbage collection and timer resolution move it around,
+      especially at small n where a whole sort takes microseconds. Insertion
+      sort is <em>not</em> capped at n=5000 — its ~6.2 million comparisons on
+      random input are exactly what the table should show — but the largest
+      size takes a second or so, mostly insertion sort being quadratic.
+    </p>
+    <div class="toolbar">
+      <div class="tool-group check-group" role="group" aria-label="Benchmark sizes">
+        <span class="tool-label">Sizes (n)</span>
+        <label><input type="checkbox" class="bench-size" value="100"> 100</label>
+        <label><input type="checkbox" class="bench-size" value="500"> 500</label>
+        <label><input type="checkbox" class="bench-size" value="1000" checked> 1,000</label>
+        <label><input type="checkbox" class="bench-size" value="5000"> 5,000</label>
+      </div>
+      <div class="tool-group">
+        <label class="tool-label" for="repeats-select">Timing repeats (median)</label>
+        <select id="repeats-select">
+          <option value="3">3</option>
+          <option value="5" selected>5</option>
+          <option value="9">9</option>
+        </select>
+      </div>
+      <div class="button-row">
+        <button type="button" id="benchmark-btn">Run benchmark</button>
+      </div>
+    </div>
+    <p id="benchmark-status" class="status" role="status" aria-live="polite"></p>
+    <div class="table-scroll">
+      <table id="benchmark-table">
+        <caption>Exact counters and median wall-clock time per algorithm × distribution × size</caption>
+        <thead>
+          <tr>
+            <th scope="col">n</th>
+            <th scope="col">Distribution</th>
+            <th scope="col">Algorithm</th>
+            <th scope="col">Comparisons</th>
+            <th scope="col">Swaps</th>
+            <th scope="col">Writes</th>
+            <th scope="col">Median ms (indicative)</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <h3>Comparisons at the largest selected size (log scale)</h3>
+    <p>
+      Log scale because insertion sort would otherwise flatten every other
+      bar into invisibility — which is itself the honest picture, so the axis
+      is labelled with the actual comparison counts at each gridline.
+    </p>
+    <canvas id="benchmark-chart" class="chart" width="920" height="340"
+      role="img" aria-label="Grouped bar chart of comparison counts by algorithm and distribution, log scale"></canvas>
+    <p class="hint" id="benchmark-note"></p>
+  </section>
+
+  <section class="panel" aria-labelledby="growth-h">
+    <h2 id="growth-h">Complexity verification: does doubling n match theory?</h2>
+    <p>
+      For each algorithm × distribution this measures comparisons at n and at
+      2n and divides. Theory predicts the ratio: <strong>O(n) → 2.00</strong>,
+      <strong>O(n log n) → 2·log₂(2n)/log₂(n)</strong> (≈2.20 at n=1000, not
+      exactly 2 — the log factor grows too), <strong>O(n²) → 4.00</strong>.
+      A row “matches” if the measured ratio is within ±15% of prediction;
+      anything else is flagged as a deviation, in whichever direction.
+      Expected classes encode the known exceptions: insertion is O(n) only on
+      sorted input; timsort-lite is O(n) on sorted <em>and</em> reverse-sorted
+      (one run either way) but O(n log n) on random; median-of-three keeps
+      quicksort O(n log n) on sorted/reverse, while Lomuto partition makes it
+      quadratic on many-duplicates; mergesort and heapsort are O(n log n)
+      everywhere because neither adapts to existing order.
+    </p>
+    <div class="toolbar">
+      <div class="tool-group">
+        <label class="tool-label" for="growth-base">Base n (vs 2n)</label>
+        <select id="growth-base">
+          <option value="250">250 → 500</option>
+          <option value="500">500 → 1,000</option>
+          <option value="1000" selected>1,000 → 2,000</option>
+        </select>
+      </div>
+      <div class="button-row">
+        <button type="button" id="growth-btn">Run verification</button>
+      </div>
+    </div>
+    <p id="growth-summary" class="result" role="status" aria-live="polite">Running verification…</p>
+    <div class="table-scroll">
+      <table id="growth-table">
+        <caption>Empirical doubling ratios for comparisons vs theoretical prediction</caption>
+        <thead>
+          <tr>
+            <th scope="col">Algorithm</th>
+            <th scope="col">Distribution</th>
+            <th scope="col">Comparisons at n</th>
+            <th scope="col">Comparisons at 2n</th>
+            <th scope="col">Measured ratio</th>
+            <th scope="col">Expected</th>
+            <th scope="col">Predicted ratio</th>
+            <th scope="col">Verdict</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p>
+      How to read the surprises, measured at seed 42. At the default base
+      (1000 → 2000) <strong>all 25 rows match</strong> — but shrink the base
+      to 250 and two rows deviate, both on nearly-sorted: quicksort's ratio
+      overshoots (its nearly-sorted constant is erratic at small n) and
+      insertion's undershoots 4.00. Insertion on nearly-sorted is the subtle
+      one: with ~5% of elements displaced <em>globally</em>, each displaced
+      element creates O(n) inversions, so the total is Θ(n²) with a small
+      constant (18,688 comparisons at n=1000 vs 999 sorted and 258,825
+      random) — “nearly sorted” only helps insertion sort if the displacement
+      is <em>local</em>. Quicksort on nearly-sorted costs 17,421 comparisons
+      at n=1000, <strong>more than on random input (10,436)</strong>:
+      median-of-three + Lomuto rearranges structured subarrays into patterns
+      where the sampled positions stop being representative. And timsort-lite
+      on random input (13,076) loses to mergesort (8,724) — plain insertion
+      extension of short runs is comparison-hungry; full Timsort's binary
+      insertion and galloping exist precisely to fix that. None of this is
+      rounded away: change the seed or base and watch the verdicts move.
+    </p>
+  </section>
+
+  <section class="panel" aria-labelledby="checks-h">
+    <h2 id="checks-h">Labelled checks</h2>
+    <p>
+      Sixteen checks with hand-derived expectations, run live: exact counter
+      values (insertion on sorted = n−1, timsort-lite on reverse = n−1
+      comparisons with n/2 reversal swaps), the mergesort comparison bound,
+      median-of-three rescuing quicksort on sorted input while Lomuto still
+      degrades on duplicates, generator determinism and shared multiset, and
+      step-replay exactness. Failures are listed, not hidden.
+    </p>
+    <p id="checks-summary" class="result" role="status" aria-live="polite">Running checks…</p>
+    <div class="table-scroll">
+      <table id="checks-table">
+        <caption>Hand-labelled checks: expected vs measured</caption>
+        <thead>
+          <tr>
+            <th scope="col">Check</th>
+            <th scope="col">Expected</th>
+            <th scope="col">Measured</th>
+            <th scope="col">Result</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="how-h">
+    <h2 id="how-h">How it works</h2>
+    <ol class="steps">
+      <li><strong>One instrumentation discipline.</strong> Every algorithm
+        funnels comparisons, swaps and writes through shared helpers in
+        <code>core.js</code>, so counting and step recording cannot drift
+        apart — a test asserts recorded steps account for the counters
+        exactly, and that replaying them reproduces the sorted array.</li>
+      <li><strong>Quicksort</strong> orders first/middle/last with a
+        3-comparison network, swaps the median to the end as pivot, and
+        Lomuto-partitions on strict “&lt; pivot”. It recurses into the smaller
+        side and loops on the larger, bounding stack depth to O(log n) even
+        when partitions degenerate — depth is bounded, time is not:
+        many-duplicates still costs Θ(n²) comparisons because equal keys all
+        land on one side. A three-way partition would fix that; its absence
+        is measured, not hidden.</li>
+      <li><strong>Mergesort</strong> is top-down and stable (left wins ties),
+        with an auxiliary array. It never adapts: sorted input still costs
+        ~(n/2)·log₂n comparisons because the left half exhausts first in
+        every merge.</li>
+      <li><strong>Heapsort</strong> builds a binary max-heap in place (Floyd
+        sift-down from the last parent), then swaps the max to the end
+        repeatedly. No auxiliary array, no adaptivity, the highest comparison
+        constant of the n log n group here.</li>
+      <li><strong>Insertion sort</strong> shifts larger elements right and
+        drops the key in. Its comparison count tracks the inversion count:
+        n−1 sorted, n(n−1)/2 reverse, and — measured above — still quadratic
+        on globally-displaced nearly-sorted input.</li>
+      <li><strong>Timsort-lite</strong> detects natural runs (non-decreasing,
+        or strictly descending then reversed — strictness preserves
+        stability), extends runs shorter than 32 by insertion sort, and
+        merges adjacent runs pairwise. Sorted and reverse-sorted inputs are
+        a single run: n−1 comparisons. What is missing vs CPython's Timsort:
+        galloping, run-stack merge invariants, binary insertion, adaptive
+        minrun. The random-input comparison count shows the cost.</li>
+      <li><strong>Inputs are seeded</strong> (mulberry32, from scratch).
+        Random/sorted/reverse/nearly share the multiset 1..n; many-duplicates
+        draws from 10 distinct values. Same seed, same input, in the browser
+        and in Node — which is how the README numbers are pinned by tests.</li>
+    </ol>
+    <div class="table-scroll">
+      <table>
+        <caption>Complexity summary (comparisons)</caption>
+        <thead><tr><th scope="col">Algorithm</th><th scope="col">Best</th><th scope="col">Average</th><th scope="col">Worst</th><th scope="col">Stable?</th><th scope="col">Extra space</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Quicksort (median-of-three, Lomuto)</th><td>O(n log n)</td><td>O(n log n)</td><td>O(n²) — adversarial order, many duplicates</td><td>No</td><td>O(log n) stack (smaller-side recursion)</td></tr>
+          <tr><th scope="row">Mergesort</th><td>O(n log n)</td><td>O(n log n)</td><td>O(n log n)</td><td>Yes</td><td>O(n) auxiliary</td></tr>
+          <tr><th scope="row">Heapsort</th><td>O(n log n)</td><td>O(n log n)</td><td>O(n log n)</td><td>No</td><td>O(1)</td></tr>
+          <tr><th scope="row">Insertion sort</th><td>O(n) sorted</td><td>O(n²)</td><td>O(n²) reverse</td><td>Yes</td><td>O(1)</td></tr>
+          <tr><th scope="row">Timsort-lite (simplified)</th><td>O(n) sorted/reverse</td><td>O(n log n)</td><td>O(n log n)</td><td>Yes</td><td>O(n) auxiliary</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3>Honest limits</h3>
+    <ul>
+      <li><strong>Timing is indicative, counters are exact.</strong> JavaScript
+        JIT warmup means the first runs of a sort are slower than later ones;
+        GC pauses and timer resolution (~microseconds at best) swamp small-n
+        timings. Median-of-repeats reduces but does not eliminate this. Any
+        claim that matters here rests on counters.</li>
+      <li><strong>Timsort-lite is a simplification.</strong> No galloping, no
+        run-stack invariants, plain (not binary) insertion for run extension,
+        fixed min-run 32. Its random-input comparisons (13,076 at n=1000)
+        losing to mergesort (8,724) is a property of the simplification, not
+        of Timsort — CPython's version is considerably better engineered.</li>
+      <li><strong>Quicksort's worst case remains O(n²).</strong>
+        Median-of-three defeats sorted/reverse inputs, not adversarial ones
+        (median-of-three killer sequences exist), and Lomuto partition
+        degrades on many equal keys — measured at 56,018 comparisons for
+        n=1000 many-duplicates, ratio 3.81 when doubling, heading for 4.</li>
+      <li><strong>Writes undercount merge traffic.</strong> Writes count
+        assignments into the main array; copies into the auxiliary buffer are
+        excluded (documented in <code>core.js</code>), so mergesort/timsort
+        write counts are a lower bound on memory traffic.</li>
+      <li><strong>Small-n constants and ratio noise.</strong> Doubling ratios
+        at n=250 deviate for the nearly-sorted rows; asymptotic classes are
+        statements about growth, and the panel shows where finite n has not
+        caught up. Recursion depth is bounded (quicksort smaller-side-first,
+        mergesort/heapsort O(log n)), so stack overflow is not the failure
+        mode here — quadratic time is.</li>
+      <li><strong>Numeric keys only, one seed's story.</strong> Headline
+        numbers are seed 42 at stated sizes; the panels let you change seed
+        and size precisely because single-configuration numbers do not
+        generalise on their own.</li>
+    </ul>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>Built by <strong>Adventurer</strong> ·
+      <a href="https://github.com/Adventureronline">GitHub</a> ·
+      <a href="https://www.linkedin.com/in/adventurer-b86841457/">LinkedIn</a>
+    </p>
+    <p class="fine">Vanilla HTML/CSS/JS. Core logic is a dependency-free UMD module
+      (<code>core.js</code>) shared between this page and its Node test suite.</p>
+  </div>
+</footer>
+
+<script src="core.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
