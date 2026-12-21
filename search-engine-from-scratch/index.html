@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Search Engine From Scratch — Adventurer</title>
+<meta name="description" content="A browser-only search engine built from scratch: inverted index, BM25 ranking, TF-IDF vector similarity, trie autocomplete, edit-distance spelling correction, heap top-k, and live relevance evaluation.">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="site">
+  <div class="header-inner">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true"></div>
+      <div>
+        <div class="brand-name">Adventurer</div>
+        <div class="brand-headline">AI &amp; Software Engineer | LLMs, DSA &amp; Machine Learning | Open to Remote Roles &amp; Relocation Abroad</div>
+      </div>
+    </div>
+    <nav class="site-links" aria-label="Profiles">
+      <a href="../">AI + DSA Projects</a>
+      <a href="https://github.com/Adventureronline" rel="noopener">GitHub</a>
+      <a href="https://www.linkedin.com/in/adventurer-b86841457/" rel="noopener">LinkedIn</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <p class="eyebrow">AI + DSA Projects · Project 1</p>
+    <h1>Search Engine From Scratch</h1>
+    <p class="lede">
+      A complete search engine in vanilla JavaScript — no libraries, no network calls.
+      It builds an <strong>inverted index</strong> over a bundled corpus, ranks with
+      <strong>BM25</strong> blended with <strong>TF-IDF vector similarity</strong>
+      (sparse term vectors, not neural embeddings), suggests completions from a
+      <strong>trie</strong>, corrects spelling with <strong>edit distance</strong>, and
+      selects top results with a <strong>size-k heap</strong>. Relevance quality is
+      measured live in your browser against a labelled query set.
+    </p>
+  </section>
+
+  <section class="search-panel" aria-labelledby="search-heading">
+    <h2 id="search-heading" class="visually-hidden">Search the corpus</h2>
+    <form id="search-form" role="search" autocomplete="off">
+      <label for="query">Search the bundled corpus</label>
+      <div class="search-row">
+        <div class="autocomplete">
+          <input type="search" id="query" name="q"
+                 placeholder="Try: inverted index posting lists"
+                 aria-describedby="query-hint"
+                 role="combobox" aria-expanded="false"
+                 aria-controls="suggestions" aria-autocomplete="list">
+          <ul class="suggestions" id="suggestions" role="listbox"
+              aria-label="Autocomplete suggestions" hidden></ul>
+        </div>
+        <button class="primary" type="submit">Search</button>
+      </div>
+      <p id="query-hint" class="visually-hidden">
+        Start typing for trie autocomplete suggestions. Use arrow keys and Enter to pick one.
+      </p>
+    </form>
+    <div class="try-row" aria-label="Example searches">
+      <span>Try:</span>
+      <button class="ghost example" type="button">bm25 ranking relevance</button>
+      <button class="ghost example" type="button">trie autocomplete</button>
+      <button class="ghost example" type="button">algoritm</button>
+      <button class="ghost example" type="button">transformer attention</button>
+      <button class="ghost example" type="button">heap top k</button>
+    </div>
+    <p class="status-line" id="status" aria-live="polite"></p>
+  </section>
+
+  <div class="grid">
+    <div>
+      <section class="panel" aria-labelledby="results-heading">
+        <h2 id="results-heading">Results</h2>
+        <p id="results-summary" aria-live="polite">Run a search to see ranked results with per-document score breakdowns.</p>
+        <ol class="results" id="results"></ol>
+      </section>
+
+      <section class="panel" aria-labelledby="how-heading">
+        <h2 id="how-heading">How it works</h2>
+        <ul class="tight">
+          <li><strong>Tokenization</strong> — lowercase, split on non-alphanumerics, drop stopwords. Title terms are indexed twice as a simple field boost.</li>
+          <li><strong>Inverted index</strong> — each term maps to a posting list of (document, term frequency). A query only scores documents in the union of its terms' posting lists, never the whole corpus.</li>
+          <li><strong>BM25</strong> (k1 = 1.5, b = 0.75) — term-frequency saturation, inverse document frequency, and document-length normalisation.</li>
+          <li><strong>TF-IDF vector similarity</strong> — cosine similarity between sparse TF-IDF vectors of query and document. This is classical vector-space retrieval, explicitly <em>not</em> neural embeddings.</li>
+          <li><strong>Hybrid ranking</strong> — 0.7 × (BM25 normalised by the best candidate) + 0.3 × TF-IDF cosine.</li>
+          <li><strong>Trie autocomplete</strong> — prefix walk plus subtree DFS, ranked by corpus frequency.</li>
+          <li><strong>Spelling correction</strong> — Levenshtein edit distance against the vocabulary, with a length filter and frequency tie-breaking (“did you mean”).</li>
+          <li><strong>Heap top-k</strong> — a size-k min-heap selects the best results in O(n log k) instead of sorting all candidates.</li>
+        </ul>
+        <div class="note">
+          <p><strong>Honest limits:</strong> the corpus is small and bundled (see index stats);
+          documents are generated deterministically from hand-written topic text, not scraped.
+          There is no stemming, no phrase/proximity ranking, and no neural retrieval.
+          Evaluation numbers below are computed live in your browser from the labelled set —
+          they describe this corpus, not web-scale search.</p>
+        </div>
+      </section>
+    </div>
+
+    <div>
+      <section class="panel" aria-labelledby="stats-heading">
+        <h2 id="stats-heading">Index stats</h2>
+        <p>Measured when the index is built in your browser.</p>
+        <dl class="stats">
+          <dt>Documents</dt><dd id="stat-docs">—</dd>
+          <dt>Distinct terms</dt><dd id="stat-terms">—</dd>
+          <dt>Avg. document length</dt><dd id="stat-avglen">—</dd>
+          <dt>Indexed tokens</dt><dd id="stat-tokens">—</dd>
+          <dt>Index build time</dt><dd id="stat-build">—</dd>
+          <dt>Last query time</dt><dd id="stat-query">—</dd>
+          <dt>Candidates scored</dt><dd id="stat-candidates">—</dd>
+        </dl>
+        <p id="corpus-note"></p>
+      </section>
+
+      <section class="panel" aria-labelledby="eval-heading">
+        <h2 id="eval-heading">Relevance evaluation</h2>
+        <p id="eval-intro">Computed live from a labelled query set.</p>
+        <div class="metric-row">
+          <div class="metric"><div class="value" id="eval-p5">—</div><div class="name">Precision@5</div></div>
+          <div class="metric"><div class="value" id="eval-r5">—</div><div class="name">Recall@5</div></div>
+          <div class="metric"><div class="value" id="eval-mrr">—</div><div class="name">MRR</div></div>
+        </div>
+        <p id="eval-note"></p>
+        <div id="eval-table-wrap"></div>
+        <h3>Failure cases</h3>
+        <p>Queries where a non-relevant document took a top-5 slot a relevant
+        document could have filled (with 8 relevant per query, at least 3 must
+        miss the top 5, so only avoidable misses count as failures).</p>
+        <ul class="failures" id="eval-failures"></ul>
+      </section>
+    </div>
+  </div>
+
+  <footer class="site">
+    <span>Built by Adventurer — AI &amp; Software Engineer, open to remote roles &amp; relocation abroad.</span>
+    <span>
+      <a href="https://github.com/Adventureronline" rel="noopener">GitHub</a> ·
+      <a href="https://www.linkedin.com/in/adventurer-b86841457/" rel="noopener">LinkedIn</a> ·
+      <a href="../">All AI + DSA projects</a>
+    </span>
+  </footer>
+</main>
+
+<script src="corpus.js"></script>
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

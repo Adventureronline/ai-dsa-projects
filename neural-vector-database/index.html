@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neural Vector Database From Scratch — Adventurer</title>
+<meta name="description" content="A vector database built from scratch in vanilla JavaScript: HNSW approximate nearest-neighbour search, brute-force ground truth, live recall/latency measurement, and scalar int8 quantization.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap">
+    <p class="eyebrow">AI &amp; DSA Projects · Adventurer</p>
+    <h1>Neural Vector Database <span class="accent">From Scratch</span></h1>
+    <p class="lede">
+      The index behind semantic search, RAG retrieval, and recommendation —
+      built from first principles in vanilla JavaScript. An
+      <strong>HNSW</strong> approximate nearest-neighbour graph, scored live
+      against brute-force ground truth, with scalar <strong>int8
+      quantization</strong> for memory compression. No libraries, no network
+      calls: every number on this page is measured in your browser.
+    </p>
+    <p class="meta">
+      Dataset: <strong>2,000 synthetic vectors × 32 dimensions</strong>, 16 Gaussian
+      clusters, deterministic seed 42. Queries: 100 held-out vectors (seed 1337).
+      Synthetic data, labelled honestly — it mimics the clustered shape of real
+      embedding spaces without pretending to be one.
+    </p>
+  </div>
+</header>
+
+<main class="wrap">
+  <!-- Controls -->
+  <section aria-labelledby="controls-h" class="panel">
+    <h2 id="controls-h">Index controls</h2>
+    <div class="controls">
+      <div class="control">
+        <label for="m-range">M — max neighbours per node, per layer
+          <output id="m-out" for="m-range">16</output></label>
+        <input type="range" id="m-range" min="4" max="32" step="4" value="16">
+        <p class="hint">Higher M = denser graph, better recall, more memory. Changing M rebuilds the index.</p>
+      </div>
+      <div class="control">
+        <label for="ef-range">efSearch — layer-0 beam width
+          <output id="ef-out" for="ef-range">40</output></label>
+        <input type="range" id="ef-range" min="10" max="320" step="10" value="40">
+        <p class="hint">Higher efSearch = wider search, better recall, higher latency. No rebuild needed.</p>
+      </div>
+      <div class="control actions">
+        <button type="button" id="rebuild-btn">Rebuild index</button>
+        <button type="button" id="sweep-btn">Run recall / latency sweep</button>
+        <button type="button" id="query-btn">Run a sample query</button>
+      </div>
+    </div>
+    <p id="status" class="status" role="status" aria-live="polite">Building index…</p>
+    <dl class="stats" id="stats" aria-label="Index statistics"></dl>
+  </section>
+
+  <!-- Layer visualization -->
+  <section aria-labelledby="layers-h" class="panel">
+    <h2 id="layers-h">The HNSW graph, layer by layer</h2>
+    <p>
+      Each vector is assigned a maximum layer from a geometric distribution
+      (probability of reaching layer <em>l</em> falls off as
+      <em>e<sup>−l·mL</sup></em>, mL = 1/ln M). Upper layers are sparse
+      “express lanes” for long jumps; layer 0 holds every node. Search
+      greedily descends the express lanes, then beam-searches layer 0.
+      Below: nodes per layer, and a 2-D projection (dimensions 0–1) of
+      layer-0 edges — a projection, so treat distances as illustrative.
+    </p>
+    <div class="viz-grid">
+      <figure>
+        <canvas id="layer-chart" width="520" height="300" role="img"
+          aria-label="Bar chart of node counts per HNSW layer"></canvas>
+        <figcaption>Nodes per layer (log scale). Counts also listed in the stats above.</figcaption>
+      </figure>
+      <figure>
+        <canvas id="graph-chart" width="520" height="300" role="img"
+          aria-label="Scatter projection of vectors with layer-0 graph edges; the latest query and its results are highlighted"></canvas>
+        <figcaption>Layer-0 edges projected onto dimensions 0–1 (subsampled for legibility).
+          Red = latest query result set.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- Recall / latency -->
+  <section aria-labelledby="sweep-h" class="panel">
+    <h2 id="sweep-h">Recall vs latency, measured live</h2>
+    <p>
+      For each efSearch value, all 100 held-out queries run through the HNSW
+      index and through exact brute-force search. <strong>Recall@10</strong> is
+      the fraction of the true top-10 that HNSW also returned; latency is the
+      mean HNSW search time per query on this device. Brute force is timed too,
+      as the baseline HNSW has to beat.
+    </p>
+    <figure>
+      <canvas id="sweep-chart" width="860" height="360" role="img"
+        aria-label="Line chart of recall at 10 against mean search latency for increasing efSearch values"></canvas>
+      <figcaption id="sweep-caption">Press “Run recall / latency sweep” to measure on this device.</figcaption>
+    </figure>
+    <div class="table-scroll">
+      <table id="sweep-table">
+        <caption>Sweep results (also plotted above)</caption>
+        <thead><tr><th scope="col">efSearch</th><th scope="col">Recall@10</th>
+          <th scope="col">Mean latency / query</th><th scope="col">Speedup vs brute force</th></tr></thead>
+        <tbody><tr><td colspan="4">Not run yet.</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Sample query -->
+  <section aria-labelledby="query-h" class="panel">
+    <h2 id="query-h">One query, both engines</h2>
+    <p id="query-summary">Run a sample query to compare HNSW against exact brute force, side by side.</p>
+    <div class="table-scroll">
+      <table id="query-table">
+        <caption>Top-10 results: exact brute force vs HNSW approximation</caption>
+        <thead><tr><th scope="col">Rank</th><th scope="col">Brute-force id</th>
+          <th scope="col">Exact distance²</th><th scope="col">HNSW id</th>
+          <th scope="col">HNSW distance²</th><th scope="col">In exact top-10?</th></tr></thead>
+        <tbody><tr><td colspan="6">No query run yet.</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Quantization -->
+  <section aria-labelledby="quant-h" class="panel">
+    <h2 id="quant-h">Scalar int8 quantization</h2>
+    <p>
+      Production vector databases compress vectors to fit more of them in RAM.
+      Here each dimension’s observed [min, max] range is mapped onto 256 int8
+      codes: <strong>4 bytes per dimension become 1</strong>. A second HNSW
+      index is built over the dequantized vectors and scored against the same
+      float32 ground truth, so the recall cost of compression is measured, not
+      asserted.
+    </p>
+    <button type="button" id="quant-btn">Quantize &amp; measure</button>
+    <p id="quant-status" class="status" role="status" aria-live="polite"></p>
+    <dl class="stats" id="quant-stats" aria-label="Quantization results"></dl>
+  </section>
+
+  <!-- How it works -->
+  <section aria-labelledby="how-h" class="panel">
+    <h2 id="how-h">How it works</h2>
+    <ol class="steps">
+      <li><strong>Insert.</strong> Draw the node’s layer from the geometric
+        distribution, greedily descend from the entry point to that layer, then
+        beam-search (efConstruction = 200) each layer it joins and connect it
+        to up to M neighbours chosen by the paper’s diversity heuristic —
+        a candidate is kept only if it is closer to the new node than to any
+        already-chosen neighbour, spreading edges across directions.</li>
+      <li><strong>Search.</strong> Greedy descent through the sparse upper
+        layers (beam width 1), then a best-first beam search of width efSearch
+        on layer 0. Return the k closest candidates seen.</li>
+      <li><strong>Verify.</strong> Every approximate answer is scored against
+        an exact linear scan. Recall is never claimed without the ground
+        truth next to it.</li>
+      <li><strong>Compress.</strong> Per-dimension scalar quantization to
+        int8, with measured reconstruction error (bounded by scale/2 per
+        dimension) and measured recall after compression.</li>
+    </ol>
+    <div class="table-scroll">
+      <table>
+        <caption>Complexity (N vectors, D dimensions, M neighbours per layer)</caption>
+        <thead><tr><th scope="col">Operation</th><th scope="col">Brute force</th><th scope="col">HNSW (expected)</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Search</th><td>O(N·D)</td><td>O(log N · efSearch · D) — empirical, data-dependent</td></tr>
+          <tr><th scope="row">Insert</th><td>O(1) append</td><td>O(log N · efConstruction · D)</td></tr>
+          <tr><th scope="row">Memory</th><td>O(N·D)</td><td>O(N·D + N·M) edges; int8 cuts the vector term by 4×</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3>Honest limits</h3>
+    <ul>
+      <li>Browser/JavaScript scale: 2,000 vectors × 32-D. Production systems
+        index millions to billions of vectors at 384–3072 dimensions in
+        native code; the algorithm is the same, the constants are not.</li>
+      <li>Synthetic clustered data with a fixed seed. Real embeddings have
+        heavier structure (and hubness) that can lower recall at the same
+        settings.</li>
+      <li>Euclidean distance only; no deletions, updates, filtering, or
+        persistence — the parts that make a real database a database.</li>
+      <li>Latency figures are this device, this browser, this run. They are
+        for comparing settings, not benchmarks to quote elsewhere.</li>
+    </ul>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>Built by <strong>Adventurer</strong> ·
+      <a href="https://github.com/Adventureronline">GitHub</a> ·
+      <a href="https://www.linkedin.com/in/adventurer-b86841457/">LinkedIn</a>
+    </p>
+    <p class="fine">Vanilla HTML/CSS/JS. Core logic is a dependency-free UMD module
+      (<code>core.js</code>) shared between this page and its Node test suite.</p>
+  </div>
+</footer>
+
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
