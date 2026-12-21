@@ -50,6 +50,20 @@ hand-labelled checks, with an interactive SVG graph.
 
 - Live link: https://codebase-graph-explorer.vercel.app/
 
+### 4. Neural Network Playground From Scratch
+
+[`neural-network-playground/`](neural-network-playground/)
+
+An MLP implemented from scratch — forward pass, hand-derived backprop,
+mini-batch SGD with momentum, tanh/ReLU/sigmoid — training live in the browser
+on seeded synthetic 2D datasets (moons, circles, XOR, spiral) with a
+decision-boundary canvas and loss/accuracy curves. Measured test accuracy
+(hidden [8,8], tanh, BCE, seed 42, 300 epochs): XOR 100%, circles 99%,
+moons 96%, spiral 85%. Gradient check against numerical gradients: max
+relative error 1.28e-9.
+
+- Live link: https://neural-network-playground-blush.vercel.app/
+
 ## Running locally
 
 Serve the folder with any static file server, for example:

@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neural Network Playground From Scratch — Adventurer</title>
+<meta name="description" content="A multilayer perceptron built from scratch in vanilla JavaScript: hand-derived backpropagation (gradient-checked), mini-batch SGD with momentum, tanh/ReLU/sigmoid activations, and a live decision boundary on seeded synthetic moons, circles, XOR and spiral data. No libraries.">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="site">
+  <div class="header-inner">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true"></div>
+      <div>
+        <div class="brand-name">Adventurer</div>
+        <div class="brand-headline">AI &amp; Software Engineer | LLMs, DSA &amp; Machine Learning | Open to Remote Roles &amp; Relocation Abroad</div>
+      </div>
+    </div>
+    <nav class="site-links" aria-label="Profiles">
+      <a href="../">AI + DSA Projects</a>
+      <a href="https://github.com/Adventureronline" rel="noopener">GitHub</a>
+      <a href="https://www.linkedin.com/in/adventurer-b86841457/" rel="noopener">LinkedIn</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <p class="eyebrow">AI + DSA Projects · Project 4</p>
+    <h1>Neural Network Playground <span class="accent">From Scratch</span></h1>
+    <p class="lede">
+      No TensorFlow, no PyTorch, no libraries at all — just a
+      <strong>multilayer perceptron written by hand</strong>: seeded weight
+      initialisation, a forward pass, <strong>backpropagation derived and
+      coded manually</strong>, and mini-batch SGD with momentum. Pick a
+      dataset, press play, and watch the <strong>decision boundary</strong>
+      bend itself around moons, circles, XOR, or a spiral while the loss and
+      accuracy curves move. The backprop is not taken on faith: a
+      <strong>gradient check</strong> against central finite differences
+      verifies every analytic gradient (max relative error ≈ 10<sup>−9</sup>),
+      in the test suite and in the evaluation panel below.
+    </p>
+    <p class="honest-note">
+      <strong>Honest scope:</strong> the data is <strong>toy 2D synthetic
+      data</strong>, generated in code from a fixed seed — moons, circles,
+      XOR and spiral point clouds, not a real-world dataset. Training is
+      plain mini-batch SGD on the CPU in your browser (no GPU, no framework,
+      no autodiff). Accuracy is <strong>seed- and configuration-dependent</strong>:
+      change the seed, shrink the hidden layers, or crank the noise and the
+      spiral in particular will happily fail. The decision boundary is
+      <strong>grid-sampled</strong> (60 × 60 predictions), not an exact
+      contour.
+    </p>
+  </section>
+
+  <section class="panel" aria-labelledby="play-h">
+    <h2 id="play-h">Playground</h2>
+    <p>
+      Architecture: 2 inputs → hidden layer(s) with your chosen activation →
+      1 sigmoid output read as P(class 1). Loss is
+      <strong>binary cross-entropy</strong> by default (MSE selectable below).
+      Data is split 75/25 train/test, stratified by class; test points are
+      drawn as hollow rings and never trained on. Changing the dataset,
+      layers, activation, loss, noise or seed resets the network with fresh
+      seeded weights; the learning rate applies live.
+    </p>
+
+    <div class="controls">
+      <div class="control">
+        <label for="dataset">Dataset (synthetic, seeded)</label>
+        <select id="dataset">
+          <option value="moons" selected>Moons</option>
+          <option value="circles">Circles</option>
+          <option value="xor">XOR</option>
+          <option value="spiral">Spiral</option>
+        </select>
+      </div>
+      <div class="control">
+        <label for="activation">Hidden activation</label>
+        <select id="activation">
+          <option value="tanh" selected>tanh</option>
+          <option value="relu">ReLU</option>
+          <option value="sigmoid">sigmoid</option>
+        </select>
+      </div>
+      <div class="control">
+        <label for="loss-type">Loss</label>
+        <select id="loss-type">
+          <option value="bce" selected>Binary cross-entropy</option>
+          <option value="mse">Mean squared error</option>
+        </select>
+      </div>
+      <div class="control">
+        <label for="hidden1">Hidden layer 1 units: <span class="value" id="hidden1-value">8</span></label>
+        <input type="range" id="hidden1" min="1" max="16" step="1" value="8">
+      </div>
+      <div class="control">
+        <label for="hidden2">Hidden layer 2 units (0 = none): <span class="value" id="hidden2-value">8</span></label>
+        <input type="range" id="hidden2" min="0" max="16" step="1" value="8">
+      </div>
+      <div class="control">
+        <label for="lr">Learning rate: <span class="value" id="lr-value">0.10</span></label>
+        <input type="range" id="lr" min="0.01" max="1" step="0.01" value="0.1">
+      </div>
+      <div class="control">
+        <label for="noise">Data noise (σ): <span class="value" id="noise-value">0.15</span></label>
+        <input type="range" id="noise" min="0" max="0.3" step="0.01" value="0.15">
+      </div>
+      <div class="control">
+        <label for="seed">Seed (data + weights + shuffling)</label>
+        <input type="number" id="seed" value="42" step="1">
+      </div>
+    </div>
+
+    <div class="button-row">
+      <button type="button" id="play-btn" class="primary">▶ Play</button>
+      <button type="button" id="step-btn">Step +10 epochs</button>
+      <button type="button" id="reset-btn">Reset network</button>
+    </div>
+    <p id="train-status" class="status" role="status" aria-live="polite"></p>
+
+    <dl class="stats" id="stats" aria-label="Training statistics"></dl>
+
+    <div class="play-grid">
+      <figure class="viz">
+        <div class="canvas-box">
+          <canvas id="boundary" class="viz-canvas" width="480" height="480"
+            role="img"
+            aria-label="Decision boundary heatmap with training and test points. The statistics above give the same information in text form."></canvas>
+        </div>
+        <figcaption>
+          Decision boundary, grid-sampled at 60 × 60: background shade is the
+          network's P(class 1). <span class="swatch swatch-class0" aria-hidden="true"></span> class 0 ·
+          <span class="swatch swatch-class1" aria-hidden="true"></span> class 1 ·
+          <span class="swatch swatch-test" aria-hidden="true"></span> hollow = held-out test point.
+        </figcaption>
+      </figure>
+      <figure class="viz">
+        <div class="canvas-box">
+          <canvas id="curves" class="viz-canvas" width="480" height="480"
+            role="img"
+            aria-label="Training loss and train/test accuracy curves over epochs. The statistics above give current values in text form."></canvas>
+        </div>
+        <figcaption>
+          Training loss (red, scaled to its starting value) and train / test
+          accuracy (green / blue, 0–100%) per epoch.
+        </figcaption>
+      </figure>
+    </div>
+    <p class="hint">
+      Try this: set hidden layer 2 to 0 and layer 1 to 2 units on XOR — the
+      network can barely carve the quadrants. Then give the spiral 1 unit and
+      watch it fail, and 16 + 16 units and watch it succeed. That capacity
+      cliff is the whole point of hidden layers.
+    </p>
+  </section>
+
+  <section class="panel" aria-labelledby="eval-h">
+    <h2 id="eval-h">Measured evaluation (fixed config, every dataset)</h2>
+    <p>
+      This trains a <strong>fresh seeded network on each of the four
+      datasets</strong> with one stated configuration — hidden layers
+      <strong>[8, 8]</strong>, tanh, binary cross-entropy, learning rate 0.1,
+      momentum 0.9, batch size 32, seed 42, <strong>300 epochs</strong>,
+      400 points per dataset split 75/25 train/test (stratified) — and reports the
+      measured final train/test accuracy and loss. Nothing is cherry-picked
+      per dataset: the same config that aces XOR only reaches ~85% test
+      accuracy on the spiral, and that failure is shown, not hidden. The
+      panel also runs the <strong>gradient check</strong> live: analytic
+      backprop gradients vs central finite differences on a small [4, 3]
+      tanh network.
+    </p>
+    <div class="button-row">
+      <button type="button" id="eval-btn" class="primary">Run evaluation</button>
+    </div>
+    <p id="eval-status" class="status" role="status" aria-live="polite">Not run yet — it trains four networks in your browser and takes a second or two.</p>
+    <div class="table-scroll">
+      <table id="eval-table">
+        <caption>Final measured metrics after 300 epochs, identical config and seed per dataset</caption>
+        <thead>
+          <tr>
+            <th scope="col">Dataset</th>
+            <th scope="col">Train acc.</th>
+            <th scope="col">Train loss</th>
+            <th scope="col">Test acc.</th>
+            <th scope="col">Test loss</th>
+            <th scope="col">Initial test acc.</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p id="gradcheck-result" class="result" role="status" aria-live="polite">
+      Gradient check runs with the evaluation.
+    </p>
+  </section>
+
+  <section class="panel" aria-labelledby="how-h">
+    <h2 id="how-h">How it works</h2>
+    <ol class="steps">
+      <li><strong>Generate seeded data.</strong> A mulberry32 PRNG drives
+        everything — dataset generation, the stratified 75/25 split, weight
+        initialisation and mini-batch shuffling — so a seed plus a config
+        fully determines a run and every metric on this page is reproducible.</li>
+      <li><strong>Initialise weights.</strong> Xavier/Glorot-uniform for
+        tanh/sigmoid, He-uniform for ReLU; biases start at 0. The default
+        [8, 8] network has 105 parameters.</li>
+      <li><strong>Forward pass.</strong> Each hidden unit computes
+        <code>f(W·a + b)</code>; the single output unit applies a sigmoid, so
+        its value reads as P(class 1) and the decision boundary is the
+        P = 0.5 contour.</li>
+      <li><strong>Backpropagate by hand.</strong> For binary cross-entropy
+        with a sigmoid output the output delta collapses to the clean
+        <code>(p − y) / N</code>; hidden deltas follow the chain rule,
+        <code>δ<sub>l</sub> = (W<sub>l+1</sub><sup>T</sup> δ<sub>l+1</sub>) ⊙ f′(z<sub>l</sub>)</code>,
+        and <code>∂L/∂W<sub>l</sub> = δ<sub>l</sub> a<sub>l−1</sub><sup>T</sup></code>.
+        MSE is also implemented, with its less forgiving
+        <code>2(p − y)·p(1 − p) / N</code> output delta.</li>
+      <li><strong>Verify the gradients.</strong> A gradient check compares
+        every analytic gradient against a central finite difference
+        <code>(L(w+ε) − L(w−ε)) / 2ε</code> with ε = 10<sup>−5</sup>. Max
+        relative error is ≈ 1.3 × 10<sup>−9</sup> — backprop is provably
+        computing the gradient of the stated loss, not something plausible.</li>
+      <li><strong>Optimise.</strong> Mini-batch SGD (batch 32) with classical
+        momentum 0.9: <code>v ← 0.9v − lr·∇L</code>, <code>w ← w + v</code>.
+        Training runs in small chunks per animation frame so the page stays
+        responsive, and the boundary is re-predicted on a 60 × 60 grid.</li>
+    </ol>
+    <div class="table-scroll">
+      <table>
+        <caption>Cost (N training points, P parameters, G grid cells)</caption>
+        <thead><tr><th scope="col">Operation</th><th scope="col">Cost</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Forward + backward, one point</th><td>O(P)</td></tr>
+          <tr><th scope="row">One epoch</th><td>O(N · P)</td></tr>
+          <tr><th scope="row">Decision-boundary redraw (60 × 60)</th><td>O(G · P) = O(3600 · P)</td></tr>
+          <tr><th scope="row">Gradient check (2 evaluations per parameter)</th><td>O(P · N · P)</td></tr>
+          <tr><th scope="row">Memory</th><td>O(P + N)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3>Honest limits</h3>
+    <ul>
+      <li><strong>Toy 2D synthetic data.</strong> Four generated point clouds
+        with known structure; nothing here says anything about real data,
+        high dimensions, or generalisation beyond a held-out split of the
+        same generator.</li>
+      <li><strong>Plain SGD, no framework.</strong> Mini-batch SGD with
+        momentum only — no Adam, no learning-rate schedule, no
+        regularisation, no GPU, no autodiff. Gradients are hand-derived for
+        exactly this architecture family.</li>
+      <li><strong>Seed- and config-dependent.</strong> A different seed, fewer
+        units, a worse learning rate or more noise can flip the spiral (and
+        occasionally XOR with sigmoid units) from solved to stuck. The
+        reported metrics are for the stated seed and config only.</li>
+      <li><strong>Grid-sampled boundary.</strong> The heatmap is 60 × 60
+        point predictions; fine boundary detail between grid cells is not
+        shown, and the curves are per-epoch snapshots.</li>
+      <li><strong>Overfitting is visible, not prevented.</strong> On moons the
+        test loss can rise while train accuracy climbs — the network grows
+        confidently wrong on overlapping noisy points. There is no early
+        stopping or weight decay to stop it; the curves just show it.</li>
+    </ul>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>Built by <strong>Adventurer</strong> ·
+      <a href="https://github.com/Adventureronline">GitHub</a> ·
+      <a href="https://www.linkedin.com/in/adventurer-b86841457/">LinkedIn</a>
+    </p>
+    <p class="fine">Vanilla HTML/CSS/JS. Core logic is a dependency-free UMD module
+      (<code>core.js</code>) shared between this page and its Node test suite.</p>
+  </div>
+</footer>
+
+<script src="core.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
