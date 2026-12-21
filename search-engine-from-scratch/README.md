@@ -9,7 +9,7 @@ Learning | Open to Remote Roles & Relocation Abroad.
 
 - GitHub: https://github.com/Adventureronline
 - LinkedIn: https://www.linkedin.com/in/adventurer-b86841457/
-- Live link: _to be added at deploy_
+- Live link: https://ai-dsa-projects.vercel.app/search-engine-from-scratch/
 
 ## Features
 

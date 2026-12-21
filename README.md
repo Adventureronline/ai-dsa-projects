@@ -24,7 +24,7 @@ correction, heap top-k selection, highlighted snippets, index statistics, and
 a live relevance evaluation panel (precision@5, recall@5, MRR) computed in
 the browser from a labelled query set.
 
-- Live link: _to be added at deploy_
+- Live link: https://ai-dsa-projects.vercel.app/search-engine-from-scratch/
 
 ### 2. Neural Vector Database
 
@@ -34,7 +34,7 @@ A vector database built from scratch in the browser: embedding storage,
 similarity search, and approximate nearest-neighbour indexing, with the same
 emphasis on measured behaviour and honest limits.
 
-- Live link: _to be added at deploy_
+- Live link: https://ai-dsa-projects.vercel.app/search-engine-from-scratch/
 
 ## Running locally
 
