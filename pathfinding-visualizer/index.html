@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pathfinding Visualizer — Adventurer</title>
+<meta name="description" content="BFS, DFS, Dijkstra, A* and Greedy Best-First Search implemented from scratch in vanilla JS on an editable weighted grid: draw walls and cost-5 terrain, generate seeded recursive-division mazes, watch each algorithm expand, and compare optimality measured over 10 seeded mazes — no libraries, no network.">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="site">
+  <div class="header-inner">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true"></div>
+      <div>
+        <div class="brand-name">Adventurer</div>
+        <div class="brand-headline">AI &amp; Software Engineer | LLMs, DSA &amp; Machine Learning | Open to Remote Roles &amp; Relocation Abroad</div>
+      </div>
+    </div>
+    <nav class="site-links" aria-label="Profiles">
+      <a href="../">AI + DSA Projects</a>
+      <a href="https://github.com/Adventureronline" rel="noopener">GitHub</a>
+      <a href="https://www.linkedin.com/in/adventurer-b86841457/" rel="noopener">LinkedIn</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <p class="eyebrow">AI + DSA Projects · Project 5</p>
+    <h1>Pathfinding <span class="accent">Visualizer</span></h1>
+    <p class="lede">
+      Five classic search algorithms — <strong>BFS, DFS, Dijkstra, A*, and
+      Greedy Best-First</strong> — implemented <strong>from scratch</strong> in
+      vanilla JavaScript (including the binary heap Dijkstra and A* stand on),
+      running on a grid you can edit. Draw walls, paint <strong>weighted
+      terrain</strong> that costs 5 to enter, move the start and goal, generate
+      a seeded maze, and watch each algorithm expand node by node. Then check
+      the measured comparison: who finds the optimal path, who overshoots, and
+      by exactly how much.
+    </p>
+    <p class="honest-note">
+      <strong>Honest scope:</strong> movement is <strong>4-directional</strong>
+      (no diagonals), the grid is <strong>25×17</strong>, and terrain has exactly
+      two costs (1 and 5). The search itself is computed instantly by
+      <code>core.js</code>; the animation <strong>replays the recorded expansion
+      order</strong> so you can watch it — it is not a slow-motion live search.
+      A* uses the Manhattan heuristic, which is <strong>admissible</strong> here:
+      every step changes the Manhattan distance by exactly 1 and the cheapest
+      possible step costs 1, so the heuristic never overestimates the true
+      remaining cost — that is why A*'s path is guaranteed optimal, and the
+      benchmark below verifies it against Dijkstra on every maze.
+    </p>
+  </section>
+
+  <section class="panel" aria-labelledby="grid-h">
+    <h2 id="grid-h">The grid</h2>
+    <p>
+      Pick a tool, then click or drag on the grid. <strong>Wall</strong> blocks a
+      cell entirely; <strong>weight</strong> makes entering it cost 5 instead of
+      1; <strong>start</strong> / <strong>goal</strong> move the endpoints;
+      <strong>erase</strong> clears a cell back to cost 1. Editing clears any
+      previous search overlay.
+    </p>
+
+    <div class="toolbar">
+      <div class="tool-group" role="group" aria-label="Edit tool">
+        <span class="tool-label">Tool</span>
+        <button type="button" class="tool-btn" data-tool="wall" aria-pressed="true">Wall</button>
+        <button type="button" class="tool-btn" data-tool="weight" aria-pressed="false">Weight (cost 5)</button>
+        <button type="button" class="tool-btn" data-tool="start" aria-pressed="false">Start</button>
+        <button type="button" class="tool-btn" data-tool="goal" aria-pressed="false">Goal</button>
+        <button type="button" class="tool-btn" data-tool="erase" aria-pressed="false">Erase</button>
+      </div>
+      <div class="tool-group">
+        <label class="tool-label" for="algorithm-select">Algorithm</label>
+        <select id="algorithm-select">
+          <option value="bfs">BFS — Breadth-First Search</option>
+          <option value="dfs">DFS — Depth-First Search</option>
+          <option value="dijkstra">Dijkstra's Algorithm</option>
+          <option value="astar" selected>A* Search (Manhattan heuristic)</option>
+          <option value="greedy">Greedy Best-First Search</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="grid" class="grid" role="grid" aria-label="Pathfinding grid editor"></div>
+
+    <ul class="legend" aria-label="Grid legend">
+      <li><span class="swatch sw-start">S</span> Start</li>
+      <li><span class="swatch sw-goal">G</span> Goal</li>
+      <li><span class="swatch sw-wall"></span> Wall</li>
+      <li><span class="swatch sw-weight">5</span> Weighted terrain (cost 5)</li>
+      <li><span class="swatch sw-visited"></span> Expanded</li>
+      <li><span class="swatch sw-path"></span> Final path</li>
+    </ul>
+
+    <div class="toolbar">
+      <div class="button-row">
+        <button type="button" id="run-btn">▶ Run</button>
+        <button type="button" id="pause-btn" disabled>Pause</button>
+        <button type="button" id="step-btn">Step ×10</button>
+        <button type="button" id="instant-btn">Instant</button>
+        <button type="button" id="clear-path-btn">Clear overlay</button>
+      </div>
+      <div class="tool-group speed-group">
+        <label class="tool-label" for="speed-slider">Speed</label>
+        <input type="range" id="speed-slider" min="1" max="10" step="1" value="6">
+        <span id="speed-value" class="speed-value">6</span>
+      </div>
+    </div>
+
+    <p id="grid-status" class="status" role="status" aria-live="polite"></p>
+    <dl class="stats" id="run-stats" aria-label="Last run statistics"></dl>
+
+    <h3>Generate terrain</h3>
+    <p>
+      <strong>Recursive division</strong> builds a maze by repeatedly splitting a
+      chamber with a wall that has one gap. A pure recursive-division maze is a
+      <em>perfect</em> maze — exactly one path between any two cells — so every
+      algorithm would trivially tie; the default therefore also <strong>carves
+      loops</strong> (removes 10% of interior walls, seeded) to create real route
+      choices. Recursive-division mazes are guaranteed solvable; random-wall
+      grids are not, and the search will honestly report “no path” when the goal
+      is sealed. The seed fully determines the result (mulberry32 RNG, from
+      scratch) — same seed, same maze.
+    </p>
+    <div class="toolbar">
+      <div class="tool-group">
+        <label class="tool-label" for="maze-type">Generator</label>
+        <select id="maze-type">
+          <option value="division-loops" selected>Recursive division + loops + weights</option>
+          <option value="division-perfect">Recursive division (perfect maze)</option>
+          <option value="random-walls">Random walls (28%)</option>
+          <option value="random-weighted">Random walls + weighted terrain</option>
+          <option value="empty">Empty grid</option>
+        </select>
+      </div>
+      <div class="tool-group">
+        <label class="tool-label" for="seed-input">Seed</label>
+        <input type="number" id="seed-input" value="42" step="1">
+      </div>
+      <div class="button-row">
+        <button type="button" id="generate-btn">Generate</button>
+        <button type="button" id="trap-btn">Load weighted trap</button>
+        <button type="button" id="reset-btn">Reset default</button>
+      </div>
+    </div>
+    <p class="hint">
+      The <strong>weighted trap</strong> is a hand-built 9×5 case: a straight
+      corridor of cost-5 cells between start and goal, with cost-1 detours above
+      and below. Greedy and BFS charge straight through (cost 36); Dijkstra and
+      A* detour (cost 10). Run each algorithm on it and compare.
+    </p>
+  </section>
+
+  <section class="panel" aria-labelledby="compare-h">
+    <h2 id="compare-h">All five on the current grid</h2>
+    <p>
+      Runs every algorithm on the grid exactly as it stands now. The optimal cost
+      is Dijkstra's, cross-checked against A* — if they ever disagreed, that
+      would be a bug, and the note under the table says so explicitly.
+    </p>
+    <div class="button-row">
+      <button type="button" id="compare-current-btn">Run all five on current grid</button>
+    </div>
+    <div class="table-scroll">
+      <table id="current-table">
+        <caption>Current grid: expanded nodes, path steps, path cost, excess over optimal</caption>
+        <thead>
+          <tr>
+            <th scope="col">Algorithm</th>
+            <th scope="col">Found</th>
+            <th scope="col">Expanded</th>
+            <th scope="col">Path steps</th>
+            <th scope="col">Path cost</th>
+            <th scope="col">Excess vs optimal</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p class="hint" id="current-note"></p>
+  </section>
+
+  <section class="panel" aria-labelledby="benchmark-h">
+    <h2 id="benchmark-h">Measured comparison: 10 seeded mazes</h2>
+    <p>
+      The fixed benchmark (configuration in <code>data.js</code>, shared with the
+      tests and README): 10 recursive-division mazes with loops on the 25×17 grid,
+      fixed start/goal. Seeds 1–5 are unweighted; seeds 6–10 add weighted terrain
+      (cost 5 on 15% of open cells). All 10 are solvable by construction.
+      “Suboptimal” means the found path costs strictly more than the Dijkstra/A*
+      optimum; excess is averaged over all judged runs, optimal ones included.
+    </p>
+    <div class="button-row">
+      <button type="button" id="benchmark-btn">Re-run benchmark</button>
+    </div>
+    <div class="table-scroll">
+      <table id="benchmark-table">
+        <caption>Benchmark averages over 10 seeded mazes (5 unweighted, 5 weighted)</caption>
+        <thead>
+          <tr>
+            <th scope="col">Algorithm</th>
+            <th scope="col">Found</th>
+            <th scope="col">Avg expanded</th>
+            <th scope="col">Avg path cost</th>
+            <th scope="col">Avg steps</th>
+            <th scope="col">Suboptimal</th>
+            <th scope="col">Avg excess</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p class="hint" id="benchmark-note"></p>
+    <p>
+      How to read it: <strong>Dijkstra and A* are always optimal</strong> — A*
+      just expands far fewer nodes to prove it, because the heuristic steers it.
+      <strong>BFS</strong> matches Dijkstra's expansion count but is only optimal
+      on the unweighted half; once terrain costs 5, minimising steps stops
+      meaning minimising cost. <strong>Greedy</strong> expands the fewest nodes
+      of all and pays for it in path cost. <strong>DFS</strong> wanders deepest
+      first and returns the longest paths. Exact measured numbers are in the
+      README; this table recomputes them live in your browser.
+    </p>
+  </section>
+
+  <section class="panel" aria-labelledby="checks-h">
+    <h2 id="checks-h">Labelled checks</h2>
+    <p>
+      Twelve checks with hand-derived expectations, run live: optimal costs on an
+      open grid (Manhattan distance), the weighted trap (detour 10 vs
+      charge-through 36), a sealed goal no algorithm can reach, heap pop order,
+      and maze determinism/solvability by seed. Failures are listed, not hidden.
+    </p>
+    <p id="checks-summary" class="result" role="status" aria-live="polite">Running checks…</p>
+    <div class="table-scroll">
+      <table id="checks-table">
+        <caption>Hand-labelled checks: expected vs measured</caption>
+        <thead>
+          <tr>
+            <th scope="col">Check</th>
+            <th scope="col">Expected</th>
+            <th scope="col">Measured</th>
+            <th scope="col">Result</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="how-h">
+    <h2 id="how-h">How it works</h2>
+    <ol class="steps">
+      <li><strong>One grid model.</strong> Flat arrays for walls and entering
+        costs; index = row × cols + col. Neighbours are always generated in the
+        fixed order up / right / down / left, so every run is deterministic.</li>
+      <li><strong>BFS</strong> uses a FIFO queue (array + head pointer) and
+        marks cells seen on enqueue. It minimises steps — cost-optimal only when
+        every step costs 1.</li>
+      <li><strong>DFS</strong> uses an explicit stack (no recursion-depth risk),
+        pushing neighbours in reverse so the first direction is explored first,
+        mirroring recursive DFS.</li>
+      <li><strong>Dijkstra, A* and Greedy share one best-first engine</strong>
+        and differ only in priority: <code>g</code>, <code>g + h</code>, and
+        <code>h</code> respectively, where <code>g</code> is cost-so-far and
+        <code>h</code> is Manhattan distance. The priority queue is a binary heap
+        written from scratch, with lazy deletion instead of decrease-key and a
+        deterministic tie-break (deeper node first, then insertion order).</li>
+      <li><strong>Greedy keeps its first parent.</strong> Re-parenting on a lower
+        <code>g</code> would turn it into an A* variant and hide exactly the
+        suboptimality this project measures.</li>
+      <li><strong>Mazes are seeded.</strong> Recursive division (walls on even
+        lines, gaps on odd lines — the parity construction that guarantees
+        solvability), optional loop-carving, optional weighted terrain, all
+        driven by one mulberry32 stream. Same seed, same maze, in the browser
+        and in Node.</li>
+      <li><strong>Optimality is cross-checked, not asserted.</strong> Every
+        comparison takes Dijkstra's cost as optimal and verifies A* matches it
+        on every grid; a mismatch would be reported as a bug.</li>
+    </ol>
+    <div class="table-scroll">
+      <table>
+        <caption>Complexity (V = cells, E ≈ 4V grid edges)</caption>
+        <thead><tr><th scope="col">Algorithm</th><th scope="col">Time</th><th scope="col">Optimal?</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">BFS</th><td>O(V + E)</td><td>Steps only; cost-optimal iff unweighted</td></tr>
+          <tr><th scope="row">DFS</th><td>O(V + E)</td><td>No</td></tr>
+          <tr><th scope="row">Dijkstra (binary heap)</th><td>O(E log V)</td><td>Yes (non-negative costs)</td></tr>
+          <tr><th scope="row">A* (Manhattan)</th><td>O(E log V) worst case</td><td>Yes — heuristic admissible + consistent</td></tr>
+          <tr><th scope="row">Greedy Best-First</th><td>O(E log V) worst case</td><td>No</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3>Honest limits</h3>
+    <ul>
+      <li><strong>4-directional movement only.</strong> No diagonals, so paths
+        look like staircases and Manhattan is the right heuristic. With
+        8-directional movement the admissible heuristic would be octile
+        distance instead.</li>
+      <li><strong>Toy scale.</strong> 25×17 = 425 cells. The algorithms are the
+        real ones and would scale, but nothing here measures performance on
+        large maps, and the animation replays a precomputed expansion order.</li>
+      <li><strong>Two terrain costs.</strong> Entering a cell costs 1 or 5 —
+        enough to separate BFS from Dijkstra, not a general weighted graph.
+        Costs are charged on entry; the start cell is free.</li>
+      <li><strong>Benchmark numbers are configuration-specific.</strong> They
+        describe these 10 seeded mazes at this size with these probabilities —
+        the qualitative ordering (A* optimal with fewer expansions, Greedy
+        cheap but suboptimal, DFS longest) generalises; the exact percentages
+        do not claim to.</li>
+      <li><strong>Random-wall grids can be unsolvable.</strong> That is reported
+        as “no path”, counted as a failure in comparisons, never papered over.</li>
+    </ul>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>Built by <strong>Adventurer</strong> ·
+      <a href="https://github.com/Adventureronline">GitHub</a> ·
+      <a href="https://www.linkedin.com/in/adventurer-b86841457/">LinkedIn</a>
+    </p>
+    <p class="fine">Vanilla HTML/CSS/JS. Core logic is a dependency-free UMD module
+      (<code>core.js</code>) shared between this page and its Node test suite.</p>
+  </div>
+</footer>
+
+<script src="core.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

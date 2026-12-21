@@ -64,6 +64,20 @@ relative error 1.28e-9.
 
 - Live link: https://neural-network-playground-blush.vercel.app/
 
+### 5. Pathfinding Visualizer
+
+[`pathfinding-visualizer/`](pathfinding-visualizer/)
+
+BFS, DFS, Dijkstra, A* (Manhattan heuristic), and Greedy Best-First implemented
+from scratch — including the binary heap — on an editable 25×17 grid with
+walls, weighted terrain (cost 5), and seeded recursive-division mazes.
+Measured on 10 seeded mazes (5 unweighted, 5 weighted): Dijkstra and A* both
+optimal (avg cost 42.4, cross-checked on every maze), A* expanding 109.8 nodes
+vs Dijkstra's 162.3; Greedy expands fewest (63.8) but is suboptimal on 6/10
+(+18.0% excess); DFS suboptimal on 10/10 (+41.1%).
+
+- Live link: https://pathfinding-visualizer-pi-sage.vercel.app/
+
 ## Running locally
 
 Serve the folder with any static file server, for example:
