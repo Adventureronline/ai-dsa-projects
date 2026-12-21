@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Codebase Graph Explorer — Adventurer</title>
+<meta name="description" content="Static analysis of a bundled 15-module JavaScript codebase in vanilla JS: regex-based import parsing, dependency graph, BFS/DFS, shortest path, Tarjan cycle detection, and PageRank — measured live, no libraries.">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="site">
+  <div class="header-inner">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true"></div>
+      <div>
+        <div class="brand-name">Adventurer</div>
+        <div class="brand-headline">AI &amp; Software Engineer | LLMs, DSA &amp; Machine Learning | Open to Remote Roles &amp; Relocation Abroad</div>
+      </div>
+    </div>
+    <nav class="site-links" aria-label="Profiles">
+      <a href="../">AI + DSA Projects</a>
+      <a href="https://github.com/Adventureronline" rel="noopener">GitHub</a>
+      <a href="https://www.linkedin.com/in/adventurer-b86841457/" rel="noopener">LinkedIn</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <p class="eyebrow">AI + DSA Projects · Project 3</p>
+    <h1>Codebase Graph <span class="accent">Explorer</span></h1>
+    <p class="lede">
+      Point graph algorithms at a codebase and it starts answering questions:
+      what depends on what, where are the <strong>import cycles</strong>, which
+      module is <strong>dead code</strong>, and which one is so central that
+      touching it touches everything? This page statically analyses a bundled
+      15-module JavaScript app — entry point, router, auth, cache, API layer —
+      and runs <strong>BFS, DFS, shortest path, Tarjan SCC cycle detection, and
+      PageRank</strong> over its dependency graph, all from scratch in vanilla
+      JavaScript. No libraries, no network calls: every number is computed in
+      your browser.
+    </p>
+    <p class="honest-note">
+      <strong>Honest scope:</strong> the parser is <strong>regex-based static
+      analysis, not a full AST</strong>. It recognises common
+      <code>import</code>/<code>require</code>/function/call shapes and will
+      miss exotic syntax (dynamic <code>import()</code>, computed
+      <code>require()</code>, property-assigned functions). The sample codebase
+      deliberately contains one import cycle, one orphan module, and one
+      external import (<code>react</code>) so the analysis has something real
+      to find — and a hand-labelled evaluation panel below checks that it does.
+    </p>
+  </section>
+
+  <section class="panel" aria-labelledby="stats-h">
+    <h2 id="stats-h">Measured codebase statistics</h2>
+    <p id="stats-status" class="status" role="status" aria-live="polite">Analysing bundled codebase…</p>
+    <dl class="stats" id="stats" aria-label="Codebase statistics"></dl>
+    <p class="hint" id="stats-detail"></p>
+  </section>
+
+  <section class="panel" aria-labelledby="graph-h">
+    <h2 id="graph-h">Dependency graph</h2>
+    <p>
+      An arrow <em>A → B</em> means “A imports B”. Nodes are sized and shaded by
+      <strong>PageRank</strong> (damping 0.85): the bigger and redder a module,
+      the more of the codebase ultimately depends on it. Click a node — or tab
+      to it and press Enter — to inspect it and highlight its neighbourhood.
+      The table below the graph carries the same information in text form.
+    </p>
+    <div class="graph-box">
+      <svg id="graph" viewBox="0 0 760 560" role="group"
+        aria-label="Interactive dependency graph of 15 modules. Use the module table below for a text equivalent."></svg>
+    </div>
+    <p class="hint">
+      Legend: <span class="swatch swatch-selected" aria-hidden="true"></span> selected ·
+      <span class="swatch swatch-neighbour" aria-hidden="true"></span> neighbourhood / traversal ·
+      <span class="swatch swatch-cycle" aria-hidden="true"></span> cycle member ·
+      <span class="swatch swatch-path" aria-hidden="true"></span> shortest path
+    </p>
+
+    <div class="controls">
+      <div class="control">
+        <label for="traversal-start">Traversal start module</label>
+        <select id="traversal-start"></select>
+        <div class="button-row">
+          <button type="button" id="bfs-btn">Run BFS</button>
+          <button type="button" id="dfs-btn">Run DFS</button>
+        </div>
+      </div>
+      <div class="control">
+        <label for="path-from">Shortest path from</label>
+        <select id="path-from"></select>
+        <label for="path-to">to</label>
+        <select id="path-to"></select>
+        <div class="button-row">
+          <button type="button" id="path-btn">Find shortest path</button>
+        </div>
+      </div>
+      <div class="control">
+        <span class="control-label" id="cycle-label">Import cycles (Tarjan SCC)</span>
+        <div class="button-row" role="group" aria-labelledby="cycle-label">
+          <button type="button" id="cycle-btn">Highlight cycle</button>
+          <button type="button" id="reset-btn">Reset highlighting</button>
+        </div>
+      </div>
+    </div>
+    <p id="result" class="result" role="status" aria-live="polite">
+      Select a module, or run a traversal, path search, or cycle check.
+    </p>
+  </section>
+
+  <section class="panel" aria-labelledby="detail-h">
+    <h2 id="detail-h">Module details</h2>
+    <div id="detail">
+      <p class="hint">No module selected yet. Click a node in the graph or a row in the table.</p>
+    </div>
+    <h3>Source</h3>
+    <pre id="source" class="source" tabindex="0" aria-label="Selected module source code">Select a module to view its source.</pre>
+  </section>
+
+  <section class="panel" aria-labelledby="table-h">
+    <h2 id="table-h">All modules</h2>
+    <p>Sorted by PageRank, most central first. Select a module to inspect it above.</p>
+    <div class="table-scroll">
+      <table id="module-table">
+        <caption>Per-module statistics from the regex-based analysis</caption>
+        <thead>
+          <tr>
+            <th scope="col">Module</th>
+            <th scope="col">LOC</th>
+            <th scope="col">Functions</th>
+            <th scope="col">Imports (out)</th>
+            <th scope="col">Imported by (in)</th>
+            <th scope="col">PageRank</th>
+            <th scope="col">Flags</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="eval-h">
+    <h2 id="eval-h">Labelled evaluation</h2>
+    <p>
+      Seventeen checks whose expected values were derived by reading the sample
+      sources by hand — counting imports, tracing paths, reasoning about
+      PageRank — <em>before</em> running the analyser. They run live against
+      the graph above, so a parser or algorithm regression shows up here as a
+      failed check rather than a quietly wrong number.
+    </p>
+    <p id="eval-summary" class="result" role="status" aria-live="polite">Running checks…</p>
+    <div class="table-scroll">
+      <table id="eval-table">
+        <caption>Hand-labelled checks: expected vs measured</caption>
+        <thead>
+          <tr>
+            <th scope="col">Check</th>
+            <th scope="col">Expected</th>
+            <th scope="col">Measured</th>
+            <th scope="col">Result</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="how-h">
+    <h2 id="how-h">How it works</h2>
+    <ol class="steps">
+      <li><strong>Parse (regex, not AST).</strong> Regular expressions extract
+        <code>import … from</code>, side-effect imports, <code>require()</code>,
+        function declarations, arrow functions, class methods, and call sites.
+        Relative specifiers resolve against the importer's directory, trying the
+        exact path, then <code>+.js</code>, then <code>/index.js</code>. Bare
+        specifiers like <code>react</code> are reported as external and kept out
+        of the graph.</li>
+      <li><strong>Build the graph.</strong> One node per module, one directed
+        edge per (deduped) internal import, with in/out degree per node.</li>
+      <li><strong>Traverse.</strong> BFS (queue) gives level order and, with
+        parent pointers, shortest paths in edges; DFS (recursion) gives
+        preorder. Neighbours are visited in sorted order so results are
+        deterministic.</li>
+      <li><strong>Find cycles.</strong> Tarjan's algorithm finds strongly
+        connected components in one DFS using discovery indices and lowlinks.
+        An SCC of size &gt; 1 — or a module importing itself — is an import
+        cycle: here, <code>cache.js ↔ metrics.js</code>.</li>
+      <li><strong>Rank centrality.</strong> PageRank by power iteration
+        (damping 0.85, dangling modules redistribute uniformly) until the
+        largest change falls below 10<sup>−10</sup>. The iteration count is
+        reported in the stats, so convergence is checkable.</li>
+      <li><strong>Verify.</strong> The hand-labelled checks above run against
+        the same graph the page draws, and the Node test suite exercises the
+        identical <code>core.js</code> file.</li>
+    </ol>
+    <div class="table-scroll">
+      <table>
+        <caption>Complexity (V modules, E import edges, I PageRank iterations)</caption>
+        <thead><tr><th scope="col">Operation</th><th scope="col">Cost</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Parse + build graph</th><td>O(total source length + E)</td></tr>
+          <tr><th scope="row">BFS / DFS / shortest path</th><td>O(V + E)</td></tr>
+          <tr><th scope="row">Tarjan SCC cycle detection</th><td>O(V + E)</td></tr>
+          <tr><th scope="row">PageRank</th><td>O(I · (V + E))</td></tr>
+          <tr><th scope="row">Memory</th><td>O(V + E)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3>Honest limits</h3>
+    <ul>
+      <li><strong>Regex, not an AST.</strong> Dynamic <code>import()</code>,
+        computed <code>require()</code>, re-exports through variables,
+        object-literal methods, and calls inside strings or comments are missed
+        or misread. Production tools (dependency-cruiser, madge, TypeScript's
+        compiler API) parse a real AST for exactly this reason.</li>
+      <li><strong>Call sites are names, not resolved references.</strong>
+        <code>logger.info(...)</code> is reported as a call to <code>info</code>;
+        a regex cannot know the receiver's type, so there is no cross-module
+        call graph — only the import graph is exact (for recognised syntax).</li>
+      <li><strong>One bundled codebase.</strong> Fifteen hand-written modules
+        demonstrate the algorithms; they are not a benchmark. The same code
+        would need a file-system walker and an AST parser to analyse a real
+        repository.</li>
+      <li><strong>PageRank is a heuristic for centrality</strong>, not a
+        measure of importance or quality — a config sink ranks first here
+        precisely because everything flows into it and nothing flows out.</li>
+    </ul>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>Built by <strong>Adventurer</strong> ·
+      <a href="https://github.com/Adventureronline">GitHub</a> ·
+      <a href="https://www.linkedin.com/in/adventurer-b86841457/">LinkedIn</a>
+    </p>
+    <p class="fine">Vanilla HTML/CSS/JS. Core logic is a dependency-free UMD module
+      (<code>core.js</code>) shared between this page and its Node test suite.</p>
+  </div>
+</footer>
+
+<script src="core.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

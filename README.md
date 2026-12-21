@@ -34,7 +34,21 @@ A vector database built from scratch in the browser: embedding storage,
 similarity search, and approximate nearest-neighbour indexing, with the same
 emphasis on measured behaviour and honest limits.
 
-- Live link: https://ai-dsa-projects.vercel.app/search-engine-from-scratch/
+- Live link: https://neural-vector-database.vercel.app/
+
+### 3. Codebase Graph Explorer
+
+[`codebase-graph-explorer/`](codebase-graph-explorer/)
+
+Static analysis of a bundled 15-module JavaScript codebase in the browser:
+regex-based import parsing (labelled honestly — not a full AST) builds the
+module dependency graph, then BFS, DFS, shortest path, Tarjan SCC cycle
+detection, and PageRank surface the deliberate import cycle
+(`cache.js` ↔ `metrics.js`), the orphan module, the external `react`
+import, and the most central module — all verified live against 17
+hand-labelled checks, with an interactive SVG graph.
+
+- Live link: https://codebase-graph-explorer.vercel.app/
 
 ## Running locally
 
